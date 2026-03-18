@@ -1,58 +1,34 @@
-# Hummingbird Optimizer MCP Server v2.0
+# HB Optimizer MCP Server v2.0
 
-MCP server for diagnosing and fixing [Hummingbird](https://wpmudev.com/project/wp-hummingbird/) WordPress performance plugin issues. Works with any MCP-compatible client (Claude Desktop, Claude Code, etc.) and also exports clean functions for programmatic use.
+MCP (Model Context Protocol) server for diagnosing and fixing [Hummingbird](https://wpmudev.com/project/wp-hummingbird/) WordPress performance plugin issues. Uses Playwright for browser automation, pixel-diff screenshot comparison, and binary search to find minimal exclusion sets.
 
----
+Works with any MCP-compatible client (Claude Desktop, Claude Code, etc.) and exports clean functions for programmatic use.
 
-## Full Installation Guide (Step by Step)
+## Prerequisites
 
-### Prerequisites
+- **Node.js >= 18**
+- **Playwright Chromium** browser
+- **WordPress site** with Hummingbird Pro active and the [HB Optimizer Companion](https://github.com/developer-developer/hb-optimizer-companion) plugin installed
 
-- **Node.js >= 18** installed on your machine
-- **WordPress site** with Hummingbird Pro plugin active
-- **WP-CLI** (optional, for getting the API key from terminal)
-
-### Step 1: Install Playwright Browsers
+## Quick Start
 
 ```bash
-npx playwright install chromium
-```
-
-### Step 2: Install the WordPress Companion Plugin
-
-1. Copy the entire `hb-optimizer-companion/` folder into your WordPress site's `wp-content/plugins/` directory:
-   ```bash
-   cp -r /path/to/hummingbird-mcp/hb-optimizer-companion/ /path/to/wordpress/wp-content/plugins/hb-optimizer-companion/
-   ```
-2. Go to **WordPress Admin > Plugins** and activate **HB Optimizer Companion**
-3. Go to **Settings > HB Optimizer** to see your auto-generated API key
-4. Copy the API key. You can also get it via WP-CLI:
-   ```bash
-   wp option get hb_companion_key
-   ```
-
-**What the companion plugin does:**
-- Exposes read-only REST API endpoints for HB module state and enqueued assets
-- Adds query-string hooks to test exclusions per-request (zero database writes)
-- All testing is non-destructive. Remove the query string and the page returns to normal
-
-### Step 3: Build the MCP Server
-
-```bash
-cd /path/to/hummingbird-mcp/mcp-server
+# 1. Install dependencies
 npm install
+
+# 2. Install Playwright browser
+npx playwright install chromium
+
+# 3. Build
 npm run build
+
+# 4. Verify
+echo '{}' | node dist/index.js   # Should start without errors
 ```
 
-Verify the build succeeded:
-```bash
-node dist/index.js &  # Should print "hb-optimizer-mcp v2.0.0 running on stdio"
-kill %1               # Stop it
-```
+## Connect to Your AI Client
 
-### Step 4: Connect to Your AI Client
-
-#### Claude Desktop
+### Claude Desktop
 
 Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
 
@@ -61,7 +37,7 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
   "mcpServers": {
     "hb-optimizer": {
       "command": "node",
-      "args": ["/absolute/path/to/hummingbird-mcp/mcp-server/dist/index.js"]
+      "args": ["/absolute/path/to/mcp-server/dist/index.js"]
     }
   }
 }
@@ -69,53 +45,45 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
 
 Restart Claude Desktop after saving.
 
-#### Claude Code
+### Claude Code
 
-Add to your project's `.claude/settings.json` or global settings:
+Add to `.claude/settings.json`:
 
 ```json
 {
   "mcpServers": {
     "hb-optimizer": {
       "command": "node",
-      "args": ["/absolute/path/to/hummingbird-mcp/mcp-server/dist/index.js"]
+      "args": ["/absolute/path/to/mcp-server/dist/index.js"]
     }
   }
 }
 ```
 
-#### MCP Inspector (Manual Testing)
+### MCP Inspector (Manual Testing)
 
 ```bash
-cd /path/to/hummingbird-mcp/mcp-server
 npx @modelcontextprotocol/inspector node dist/index.js
 ```
 
-### Step 5: Verify Everything Works
+## Verify Setup
 
-**Test the REST API directly:**
 ```bash
-SITE_URL="https://your-wordpress-site.com"
-KEY="your-api-key-here"
+SITE_URL="https://your-site.com"
+KEY="your-api-key"
 
-# Check HB status
-curl -H "Authorization: Bearer $KEY" "$SITE_URL/?rest_route=/hb-optimizer/v1/status"
+# Test REST API
+curl "$SITE_URL/?rest_route=/hb-optimizer/v1/status&hb_key=$KEY"
 
-# List scripts
-curl -H "Authorization: Bearer $KEY" "$SITE_URL/?rest_route=/hb-optimizer/v1/scripts"
+# Test via AI assistant
+# Ask: "Use hb_check_site to check https://your-site.com with API key abc123"
 ```
 
-**Test via your AI assistant:**
-
-> "Use hb_check_site to check https://your-site.com with API key abc123"
-
 ---
 
-## AI Agent Installation Prompt
+## AI Agent Prompt
 
-**Copy and paste this entire block into your AI assistant's system instructions or CLAUDE.md to teach it how to use this MCP:**
-
----
+Copy this block into your AI assistant's system instructions or `CLAUDE.md`:
 
 ```
 You have access to the **HB Optimizer MCP server** (v2.0) for diagnosing and fixing
@@ -147,84 +115,62 @@ Always follow this order:
 
 6. **`hb_audit_site`** — Full automated binary search across all modules.
    ONLY use this when manual investigation with the above tools isn't enough.
-   This is slow (many screenshots) but thorough.
 
 ## Key Concepts
 
 - Hummingbird has 3 optimization modules: **Delay JS** (defers script execution
   until user interaction), **Critical CSS** (inlines above-the-fold styles),
   and **Minify** (combines/minifies assets).
-- Each module can break pages. Delay JS is the most common culprit — it delays
-  scripts that other scripts depend on, causing runtime errors.
+- Each module can break pages. Delay JS is the most common culprit.
 - The fix is adding **exclusions** — telling HB to skip specific scripts/styles.
 - All testing is non-destructive. Query string parameters control exclusions
   per-request. Nothing is written to the database.
-- The companion plugin requires an **API key** (hb_key) stored in WordPress
-  option `hb_companion_key`. Ask the user for it or tell them to find it at
-  Settings > HB Optimizer in WordPress admin.
+- The companion plugin requires an **API key** (hb_key). Ask the user for it
+  or tell them to find it at Settings > HB Optimizer in WordPress admin.
 
 ## Common Patterns
 
-- "jQuery is not defined" → Exclude `jquery.min.js` from Delay JS
-- Broken sliders/carousels → Find the slider script via hb_list_scripts,
-  exclude from Delay JS
-- Flash of unstyled content (FOUC) → Test excluding stylesheets from Critical CSS
-- Broken layout → Could be minification. Test with hb_test_exclusion or
-  hb_build_exclusion_url with disable_minify=true
-- Empty script lists → Asset Optimization hasn't been scanned. Tell user:
-  Dashboard > Hummingbird > Asset Optimization > Re-Check Files
+- "jQuery is not defined" -> Exclude `jquery.min.js` from Delay JS
+- Broken sliders/carousels -> Find the script via hb_list_scripts, exclude from Delay JS
+- Flash of unstyled content -> Test excluding stylesheets from Critical CSS
+- Broken layout -> Test with disable_minify=true
+- Empty script lists -> Tell user: Dashboard > Hummingbird > Asset Optimization > Re-Check Files
 
 ## Exclusion Pattern Format
 
-- **Delay JS** (delay_exclusions): Use src URL substrings like "slider.min.js"
-  or "plugins/popup/popup.js". HB matches these against the full script tag.
-- **Critical CSS** (critical_exclusions): Use stylesheet handle names or URL patterns.
-- **Minify** (minify_exclusions): Use WordPress handle names like "jquery-core".
-
-## All Available Tools
-
-| Tool                     | Purpose                                             |
-|--------------------------|-----------------------------------------------------|
-| hb_check_site            | Full health check: status + diagnosis + assets      |
-| hb_diagnose_page         | Quick single-page diagnostic                        |
-| hb_get_status            | HB module states and DB exclusion settings          |
-| hb_list_scripts          | All JS handles + source URLs                        |
-| hb_list_styles           | All CSS handles + source URLs                       |
-| hb_test_exclusion        | Compare baseline vs test with exclusions applied    |
-| hb_build_exclusion_url   | Generate shareable test URL with exclusion params   |
-| hb_audit_site            | Full automated audit with binary search             |
-| hb_capture_page          | Screenshot any URL with Playwright                  |
-| hb_compare_screenshots   | Pixel-diff two screenshot images                    |
+- **Delay JS** (delay_exclusions): src URL substrings like "slider.min.js"
+- **Critical CSS** (critical_exclusions): stylesheet handle names or URL patterns
+- **Minify** (minify_exclusions): WordPress handle names like "jquery-core"
 ```
 
 ---
 
 ## MCP Tools Reference
 
-All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
+All 10 tools are prefixed with `hb_`.
 
 ### hb_check_site
 
-**Comprehensive site health check in one call.** Fetches HB module status, diagnoses the homepage with Playwright, and lists all scripts/styles. Returns a combined report with recommendations.
+Full health check in one call. Fetches HB status, diagnoses the homepage, and lists all assets.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `site_url` | string (URL) | Yes | WordPress site base URL |
-| `hb_key` | string | Yes | API key from `wp option get hb_companion_key` |
+| `hb_key` | string | Yes | API key |
 
 ### hb_diagnose_page
 
-**Quick single-page diagnostic.** Visits a page with Playwright, captures console errors, checks for HB markers (delayed scripts via `type='wphb-delay-type'`, Critical CSS, minified assets), and detects popup overlays.
+Single-page diagnostic. Captures console errors, detects delayed scripts, Critical CSS status, and popup overlays.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `url` | string (URL) | Yes | - | Page URL to diagnose |
-| `viewport_width` | number | No | 1920 | Viewport width (320-3840) |
-| `viewport_height` | number | No | 1080 | Viewport height (320-3840) |
+| `viewport_width` | integer | No | 1920 | Viewport width (320-3840) |
+| `viewport_height` | integer | No | 1080 | Viewport height (320-3840) |
 
 ### hb_get_status
 
-**Check HB plugin status.** Returns active modules, version, and current exclusion settings from the database.
+HB module states and current DB exclusion settings.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -233,7 +179,7 @@ All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
 
 ### hb_list_scripts / hb_list_styles
 
-**List all JS/CSS handles and source URLs** from HB's Asset Optimization Sources_Collector.
+All JS/CSS handles and source URLs from HB's Asset Optimization Sources_Collector.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -242,7 +188,7 @@ All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
 
 ### hb_test_exclusion
 
-**Test whether specific exclusion patterns fix a page.** Captures baseline (HB disabled) and test (HB active + exclusions) screenshots, then compares pixel-by-pixel.
+Compare baseline (HB disabled) vs test (HB active + exclusions) with pixel-diff screenshots.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -251,13 +197,13 @@ All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
 | `delay_exclusions` | string[] | No | [] | Scripts to exclude from Delay JS |
 | `critical_exclusions` | string[] | No | [] | Styles to exclude from Critical CSS |
 | `minify_exclusions` | string[] | No | [] | Handles to exclude from minification |
-| `viewport_width` | number | No | 1920 | Viewport width |
-| `viewport_height` | number | No | 1080 | Viewport height |
+| `viewport_width` | integer | No | 1920 | Viewport width |
+| `viewport_height` | integer | No | 1080 | Viewport height |
 | `diff_threshold` | number | No | 10 | Max acceptable visual diff % |
 
 ### hb_audit_site
 
-**Full automated audit with binary search.** Tests each HB module independently, then finds the minimal exclusion set.
+Full automated audit with binary search. Tests each module independently, then finds minimal exclusion sets.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -265,37 +211,37 @@ All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
 | `hb_key` | string | Yes | - | API key |
 | `diff_threshold` | number | No | 10 | Max visual diff % |
 | `viewports` | object[] | No | desktop + mobile | `[{w, h, label}]` |
-| `max_exclusion_attempts` | number | No | 10 | Binary search limit (1-50) |
-| `test_pages` | string[] | No | [homepage] | Specific page URLs to test |
+| `max_exclusion_attempts` | integer | No | 10 | Binary search limit (1-50) |
+| `test_pages` | string[] | No | [homepage] | Page URLs to test |
 
 ### hb_build_exclusion_url
 
-**Generate a shareable test URL** with HB exclusion query parameters for manual browser testing.
+Generate a shareable URL with exclusion query params for browser testing.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `page_url` | string (URL) | Yes | - | Page URL to add params to |
-| `delay_exclusions` | string[] | No | [] | Src patterns for Delay JS |
-| `critical_exclusions` | string[] | No | [] | Patterns for Critical CSS |
-| `minify_exclusions` | string[] | No | [] | Handles for minification |
+| `page_url` | string (URL) | Yes | - | Base page URL |
+| `delay_exclusions` | string[] | No | [] | Delay JS exclusion patterns |
+| `critical_exclusions` | string[] | No | [] | Critical CSS exclusion patterns |
+| `minify_exclusions` | string[] | No | [] | Minify exclusion handles |
 | `disable_delay` | boolean | No | false | Disable Delay JS entirely |
 | `disable_critical` | boolean | No | false | Disable Critical CSS entirely |
 | `disable_minify` | boolean | No | false | Disable minification entirely |
 
 ### hb_capture_page
 
-**Take a full-page screenshot** with Playwright. Auto-scrolls, triggers Delay JS, dismisses popups.
+Take a full-page screenshot. Auto-scrolls, triggers Delay JS via mouse simulation, dismisses popups.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `url` | string (URL) | Yes | - | URL to visit |
-| `viewport_width` | number | No | 1920 | Viewport width |
-| `viewport_height` | number | No | 1080 | Viewport height |
-| `output_path` | string | No | auto | Path to save screenshot PNG |
+| `url` | string (URL) | Yes | - | URL to screenshot |
+| `viewport_width` | integer | No | 1920 | Viewport width |
+| `viewport_height` | integer | No | 1080 | Viewport height |
+| `output_path` | string | No | auto | Save path for PNG |
 
 ### hb_compare_screenshots
 
-**Pixel-by-pixel image comparison** with diff heatmap generation.
+Pixel-by-pixel comparison of two images with diff heatmap generation.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -305,9 +251,9 @@ All 10 tools are prefixed with `hb_` to avoid conflicts with other MCP servers.
 
 ---
 
-## Programmatic API (Functions)
+## Programmatic API
 
-All tools are also available as clean functions you can import directly:
+All tools are exported as clean functions:
 
 ```typescript
 import {
@@ -323,13 +269,10 @@ import {
   compareScreenshots,
 } from "hb-optimizer-mcp/functions";
 
-// One-call site health check
+// One-call health check
 const report = await checkSite("https://example.com", "your-api-key");
 console.log(report.summary);
 console.log(report.recommendations);
-
-// Diagnose a specific page
-const diagnosis = await diagnosePage("https://example.com/contact");
 
 // Test an exclusion
 const result = await testExclusion(
@@ -339,18 +282,10 @@ const result = await testExclusion(
 );
 console.log(result.fixed); // true or false
 
-// Full audit
-const audit = await auditSite("https://example.com", "your-api-key", {
-  diff_threshold: 5,
-  test_pages: ["https://example.com/", "https://example.com/contact"],
+// Generate shareable test URL
+const url = buildExclusionUrl("https://example.com", {
+  delay: ["slider.min.js"],
 });
-
-// Generate test URL for the user to open in their browser
-const url = buildExclusionUrl(
-  "https://example.com",
-  { delay: ["slider.min.js"] },
-  { critical: true },
-);
 ```
 
 ### Function Signatures
@@ -370,53 +305,20 @@ compareScreenshots(baselinePath: string, testPath: string, diffOutputPath?: stri
 
 ---
 
-## Companion Plugin Details
-
-### Authentication
-
-The companion plugin accepts the API key via:
-- **Authorization header** (preferred): `Authorization: Bearer <key>`
-- **Query parameter** (backward compat): `?hb_key=<key>`
-
-### REST Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/hb-optimizer/v1/status` | GET | HB module states and exclusion settings |
-| `/hb-optimizer/v1/scripts` | GET | JS handles from Sources_Collector |
-| `/hb-optimizer/v1/styles` | GET | CSS handles from Sources_Collector |
-| `/hb-optimizer/v1/php-errors` | GET | Last 50 lines of PHP error log |
-
-### Query String Parameters (Frontend Testing)
-
-These work on any page URL. The companion plugin intercepts them per-request:
-
-| Parameter | Description |
-|-----------|-------------|
-| `hb_exc_delay[]=pattern` | Exclude src pattern from Delay JS |
-| `hb_exc_critical[]=pattern` | Exclude pattern from Critical CSS |
-| `hb_exc_minify[]=handle` | Exclude handle from minification |
-| `hb_disable_delay=1` | Disable Delay JS entirely |
-| `hb_disable_critical=1` | Disable Critical CSS entirely |
-| `hb_disable_minify=1` | Disable minification entirely |
-| `hb_dump_assets=1` | Output JSON of all enqueued scripts/styles |
-
----
-
 ## Project Structure
 
 ```
 mcp-server/
 ├── src/
-│   ├── index.ts              # MCP server entry (registerTool calls)
-│   ├── functions.ts          # Clean function exports for programmatic use
+│   ├── index.ts              # MCP server entry + registerTool() calls
+│   ├── functions.ts          # Clean function re-exports
 │   ├── types.ts              # TypeScript interfaces
-│   ├── config.ts             # Centralized constants (timeouts, defaults)
-│   ├── errors.ts             # Custom error classes with actionable messages
-│   ├── cleanup.ts            # Temp file cleanup on process exit
+│   ├── config.ts             # Constants (timeouts, defaults)
+│   ├── errors.ts             # Custom error classes
+│   ├── cleanup.ts            # Temp file cleanup on exit
 │   ├── declarations.d.ts     # Type declarations for untyped deps
 │   ├── schemas/
-│   │   └── tool-schemas.ts   # Zod validation schemas for all tools
+│   │   └── tool-schemas.ts   # Zod input validation schemas
 │   └── tools/
 │       ├── hb-client.ts      # WordPress REST API client
 │       ├── screenshot.ts     # Playwright browser automation
@@ -424,9 +326,9 @@ mcp-server/
 │       ├── diagnose.ts       # Single-page diagnostics
 │       ├── test-exclusion.ts # Exclusion pattern testing
 │       ├── audit.ts          # 4-phase audit with binary search
-│       ├── check-site.ts     # Combined health check (NEW in v2)
-│       └── build-exclusion-url.ts  # URL builder utility
-├── dist/                     # Compiled JavaScript output
+│       ├── check-site.ts     # Combined health check
+│       └── build-exclusion-url.ts
+├── dist/                     # Compiled output (gitignored)
 ├── tsconfig.json
 └── package.json
 ```
@@ -434,24 +336,19 @@ mcp-server/
 ## Development
 
 ```bash
-npm run build    # Compile TypeScript to dist/
-npm run dev      # Watch mode (recompile on changes)
-npm start        # Run the compiled server
+npm run build    # Compile TypeScript
+npm run dev      # Watch mode
+npm start        # Run compiled server
 ```
 
 ## Troubleshooting
 
-**"Cannot find module" errors when starting**
-Run `npm run build` first. The server runs from `dist/`, not `src/`.
+**"Cannot find module" on start** — Run `npm run build` first.
 
-**"API key rejected" errors**
-Verify the key matches: `wp option get hb_companion_key` on the WordPress site.
+**401 API key rejected** — Verify: `wp option get hb_companion_key`. If using Authorization header, some hosts strip it; the client falls back to query param automatically.
 
-**"Request timed out" errors**
-The WordPress site may be unreachable or under heavy load. Verify you can access it from the machine running the MCP server.
+**Request timeouts** — Check the WordPress site is reachable from the machine running the MCP server.
 
-**Empty script/style lists**
-HB's Asset Optimization scanner hasn't been run. Go to Dashboard > Hummingbird > Asset Optimization > Re-Check Files.
+**Empty script/style lists** — HB's Asset Optimization hasn't been scanned. Go to Dashboard > Hummingbird > Asset Optimization > Re-Check Files.
 
-**Playwright browser errors**
-Run `npx playwright install chromium` to install the required browser.
+**Playwright errors** — Run `npx playwright install chromium`.
