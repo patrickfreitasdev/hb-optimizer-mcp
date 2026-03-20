@@ -89,6 +89,16 @@ function buildRecommendations(
     );
   }
 
+  if (status.woocommerce?.active) {
+    const wooPages = Object.entries(status.woocommerce.pages || {})
+      .map(([type, url]) => `${type}: ${url}`)
+      .slice(0, 4);
+    recs.push(
+      `WooCommerce detected. Use hb_audit_woo_pages to automatically test shop, product, and category pages. ` +
+        `Discovered pages: ${wooPages.join("; ")}`,
+    );
+  }
+
   if ((!scripts.scripts || scripts.scripts.length === 0) && (!styles.styles || styles.styles.length === 0)) {
     recs.push(
       "Asset Optimization data is empty. Run HB Asset Optimization scan first " +

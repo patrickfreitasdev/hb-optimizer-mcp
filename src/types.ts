@@ -35,6 +35,7 @@ export interface DiagnoseResult {
   scripts_still_delayed_after_interaction: number;
   critical_css_active: boolean;
   critical_css_id: string | null;
+  critical_css_method: string | null;
   minified_assets_count: number;
   visible_text_length: number;
   popups_detected: number;
@@ -125,7 +126,18 @@ export interface HBStatusResponse {
   hb_version?: string;
   modules: Record<string, HBModuleStatus>;
   exclusions?: Record<string, string[]>;
+  woocommerce?: {
+    active: boolean;
+    pages: Record<string, string>;
+  };
   [key: string]: unknown;
+}
+
+export interface AuditWooPagesResult {
+  woocommerce_detected: boolean;
+  pages_discovered: Record<string, string>;
+  audit_report: AuditReport | null;
+  error?: string;
 }
 
 export interface ScriptInfo {

@@ -13,9 +13,11 @@ import {
   ListStylesSchema,
   TestExclusionSchema,
   AuditSiteSchema,
+  AuditWooPagesSchema,
   BuildExclusionUrlSchema,
   CapturePageSchema,
   CompareScreenshotsSchema,
+  ClearScreenshotsSchema,
 } from "./schemas/tool-schemas.js";
 
 import { checkSite } from "./tools/check-site.js";
@@ -23,9 +25,11 @@ import { diagnosePage } from "./tools/diagnose.js";
 import { getHBStatus, listScripts, listStyles } from "./tools/hb-client.js";
 import { testExclusion } from "./tools/test-exclusion.js";
 import { auditSite } from "./tools/audit.js";
+import { auditWooPages } from "./tools/audit-woo.js";
 import { buildExclusionUrl } from "./tools/build-exclusion-url.js";
 import { capturePage } from "./tools/screenshot.js";
 import { compareScreenshots } from "./tools/diff.js";
+import { clearScreenshots } from "./tools/clear-screenshots.js";
 
 // Import cleanup module to register exit handlers.
 import "./cleanup.js";
@@ -48,7 +52,9 @@ server.registerTool(
       "WHEN TO USE: As the VERY FIRST step when investigating any Hummingbird issue. " +
       "This replaces the need to call get_status, diagnose_page, list_scripts, and list_styles separately.\n\n" +
       "RETURNS: HB module status, page diagnosis (console errors, delayed scripts, Critical CSS), " +
-      "script/style inventory, human-readable summary, and actionable recommendations.",
+      "script/style inventory, human-readable summary, and actionable recommendations. " +
+      "If WooCommerce is detected, the response includes discovered WooCommerce page URLs " +
+      "(shop, cart, checkout, product, category) and recommends using hb_audit_woo_pages.",
     inputSchema: CheckSiteSchema,
     annotations: {
       readOnlyHint: true,
@@ -273,6 +279,43 @@ server.registerTool(
   },
 );
 
+// ─── hb_audit_woo_pages ────────────────────────────────────────────────────
+
+server.registerTool(
+  "hb_audit_woo_pages",
+  {
+    title: "Audit WooCommerce Pages",
+    description:
+      "Auto-discover and audit WooCommerce pages (shop, product, category, cart, checkout). " +
+      "Queries the site's REST API to find WooCommerce page URLs, then runs a full Hummingbird " +
+      "audit on those pages using binary search to find minimal exclusion sets.\n\n" +
+      "WHEN TO USE: When investigating Hummingbird issues on a WooCommerce site. This tool " +
+      "automatically finds the right pages to test — no need to manually look up shop/product URLs.\n\n" +
+      "RETURNS: Discovered WooCommerce page URLs and a full audit report with per-module status, " +
+      "recommended exclusions, diff percentages, and screenshot paths.\n\n" +
+      "PREREQUISITE: WooCommerce must be installed and active. The HB Optimizer Companion plugin " +
+      "must be up to date to support WooCommerce page discovery.",
+    inputSchema: AuditWooPagesSchema,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  async (args) => {
+    try {
+      const result = await auditWooPages(args.site_url, args.hb_key, {
+        diff_threshold: args.diff_threshold,
+        viewports: args.viewports,
+        max_exclusion_attempts: args.max_exclusion_attempts,
+      });
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      return { content: [{ type: "text", text: formatToolError(error) }], isError: true };
+    }
+  },
+);
+
 // ─── hb_build_exclusion_url ─────────────────────────────────────────────────
 
 server.registerTool(
@@ -371,6 +414,35 @@ server.registerTool(
         args.test_path,
         args.diff_output_path,
       );
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      return { content: [{ type: "text", text: formatToolError(error) }], isError: true };
+    }
+  },
+);
+
+// ─── hb_clear_screenshots ──────────────────────────────────────────────────
+
+server.registerTool(
+  "hb_clear_screenshots",
+  {
+    title: "Clear Screenshots",
+    description:
+      "Delete saved screenshot files from previous tool runs. Screenshots are stored " +
+      "in the project's screenshots/ directory, organized by site URL.\n\n" +
+      "WHEN TO USE: To free disk space or remove stale screenshots after finishing an investigation. " +
+      "Pass a site_url to delete only that site's screenshots, or omit to delete all.\n\n" +
+      "RETURNS: List of deleted directories and any errors encountered.",
+    inputSchema: ClearScreenshotsSchema,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (args) => {
+    try {
+      const result = await clearScreenshots(args.site_url);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (error) {
       return { content: [{ type: "text", text: formatToolError(error) }], isError: true };

@@ -1,8 +1,7 @@
 import { HBClient } from "./hb-client.js";
 import { capturePage, BrowserManager } from "./screenshot.js";
 import { compareScreenshots } from "./diff.js";
-import { registerCleanup } from "../cleanup.js";
-import { DEFAULT_DIFF_THRESHOLD, DEFAULT_MAX_ATTEMPTS, DEFAULT_VIEWPORTS } from "../config.js";
+import { DEFAULT_DIFF_THRESHOLD, DEFAULT_MAX_ATTEMPTS, DEFAULT_VIEWPORTS, getScreenshotDir } from "../config.js";
 import type {
   AuditReport,
   AuditOptions,
@@ -15,9 +14,8 @@ import type {
   HBScriptsResponse,
   HBStylesResponse,
 } from "../types.js";
+import { urlWithLiteralBrackets } from "../utils/url-builder.js";
 import path from "path";
-import os from "os";
-import fs from "fs";
 import type { Browser } from "playwright";
 
 export async function auditSite(
@@ -33,9 +31,7 @@ export async function auditSite(
   } = options;
 
   const client = new HBClient(siteUrl, apiKey);
-  const workDir = path.join(os.tmpdir(), `hb-audit-${Date.now()}`);
-  fs.mkdirSync(workDir, { recursive: true });
-  registerCleanup(workDir);
+  const workDir = getScreenshotDir(siteUrl, "audit");
 
   const report: AuditReport = {
     site_url: siteUrl,
@@ -334,7 +330,7 @@ function buildFinalUrl(pageUrl: string, delayExclusions: string[], criticalExclu
   for (const v of delayExclusions) url.searchParams.append("hb_exc_delay[]", v);
   for (const v of criticalExclusions) url.searchParams.append("hb_exc_critical[]", v);
   url.searchParams.set("_hb_nocache", Date.now().toString());
-  return url.toString();
+  return urlWithLiteralBrackets(url);
 }
 
 function buildTestUrl(
@@ -349,7 +345,7 @@ function buildTestUrl(
   if (disableOthers.disableMinify) url.searchParams.set("hb_disable_minify", "1");
   for (const v of exclusions) url.searchParams.append(paramKey, v);
   url.searchParams.set("_hb_nocache", Date.now().toString());
-  return url.toString();
+  return urlWithLiteralBrackets(url);
 }
 
 function extractSrcPattern(src: string | undefined): string | null {

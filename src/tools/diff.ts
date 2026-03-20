@@ -2,7 +2,6 @@ import fs from "fs";
 import { PNG } from "pngjs";
 import pixelmatch from "pixelmatch";
 import path from "path";
-import os from "os";
 import type { DiffResult } from "../types.js";
 
 export async function compareScreenshots(
@@ -41,7 +40,7 @@ export async function compareScreenshots(
 
   let diffPath: string | null = null;
   if (diffOutputPath || diffPercent > 0) {
-    diffPath = diffOutputPath || path.join(os.tmpdir(), `hb-diff-${Date.now()}.png`);
+    diffPath = diffOutputPath || path.join(path.dirname(baselinePath), `diff-${Date.now()}.png`);
     fs.writeFileSync(diffPath, PNG.sync.write(diff));
   }
 

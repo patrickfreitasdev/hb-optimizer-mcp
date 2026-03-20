@@ -1,6 +1,5 @@
 import { chromium, type Browser, type Page } from "playwright";
 import path from "path";
-import os from "os";
 import {
   PAGE_LOAD_TIMEOUT_MS,
   POST_LOAD_DELAY_MS,
@@ -8,6 +7,7 @@ import {
   POPUP_DISMISS_DELAY_MS,
   POST_DISMISS_DELAY_MS,
   DEFAULT_VIEWPORT,
+  getScreenshotDir,
 } from "../config.js";
 import { ScreenshotError } from "../errors.js";
 import type { CaptureResult, ViewportConfig } from "../types.js";
@@ -38,7 +38,7 @@ export async function capturePage(
 ): Promise<CaptureResult> {
   const vw = viewport?.width ?? DEFAULT_VIEWPORT.width;
   const vh = viewport?.height ?? DEFAULT_VIEWPORT.height;
-  const screenshotPath = outputPath || path.join(os.tmpdir(), `hb-screenshot-${Date.now()}.png`);
+  const screenshotPath = outputPath || path.join(getScreenshotDir(url, "capture"), `screenshot-${Date.now()}.png`);
 
   const ownBrowser = !sharedBrowser;
   let browser: Browser;

@@ -1,11 +1,9 @@
 import { capturePage, BrowserManager } from "./screenshot.js";
 import { compareScreenshots } from "./diff.js";
-import { registerCleanup } from "../cleanup.js";
-import { DEFAULT_VIEWPORT, DEFAULT_DIFF_THRESHOLD } from "../config.js";
+import { DEFAULT_VIEWPORT, DEFAULT_DIFF_THRESHOLD, getScreenshotDir } from "../config.js";
+import { urlWithLiteralBrackets } from "../utils/url-builder.js";
 import type { ExclusionSet, TestExclusionResult, TestOptions } from "../types.js";
 import path from "path";
-import os from "os";
-import fs from "fs";
 
 export async function testExclusion(
   pageUrl: string,
@@ -23,9 +21,7 @@ export async function testExclusion(
   const criticalExclusions = exclusions.critical ?? [];
   const minifyExclusions = exclusions.minify ?? [];
 
-  const workDir = path.join(os.tmpdir(), `hb-test-excl-${Date.now()}`);
-  fs.mkdirSync(workDir, { recursive: true });
-  registerCleanup(workDir);
+  const workDir = getScreenshotDir(pageUrl, "test-exclusion");
 
   const browserManager = new BrowserManager();
 
@@ -47,14 +43,14 @@ export async function testExclusion(
     testUrl.searchParams.set("_hb_nocache", (Date.now() + 1).toString());
 
     const baselineResult = await capturePage(
-      baselineUrl.toString(),
+      urlWithLiteralBrackets(baselineUrl),
       { width: viewport_width, height: viewport_height },
       path.join(workDir, "baseline.png"),
       browser,
     );
 
     const testResult = await capturePage(
-      testUrl.toString(),
+      urlWithLiteralBrackets(testUrl),
       { width: viewport_width, height: viewport_height },
       path.join(workDir, "test.png"),
       browser,
