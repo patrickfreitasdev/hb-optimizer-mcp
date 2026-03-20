@@ -1,4 +1,5 @@
 import type { ExclusionSet, DisableFlags } from "../types.js";
+import { urlWithLiteralBrackets } from "../utils/url-builder.js";
 
 export function buildExclusionUrl(
   pageUrl: string,
@@ -29,5 +30,5 @@ export function buildExclusionUrl(
 
   url.searchParams.set("_hb_nocache", Date.now().toString());
 
-  return url.toString();
+  return urlWithLiteralBrackets(url);
 }

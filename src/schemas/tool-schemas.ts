@@ -126,6 +126,41 @@ export const AuditSiteSchema = z
 
 export type AuditSiteInput = z.infer<typeof AuditSiteSchema>;
 
+export const AuditWooPagesSchema = z
+  .object({
+    site_url: z.string().url().describe("Base URL of the WordPress/WooCommerce site"),
+    hb_key: z.string().min(1).describe("API key from wp option hb_companion_key"),
+    diff_threshold: z
+      .number()
+      .min(0)
+      .max(100)
+      .default(10)
+      .describe("Max acceptable visual diff percentage"),
+    viewports: z
+      .array(
+        z.object({
+          w: z.number().int().min(320).describe("Viewport width"),
+          h: z.number().int().min(320).describe("Viewport height"),
+          label: z.string().describe("Label for this viewport (e.g. 'desktop', 'mobile')"),
+        }),
+      )
+      .default([
+        { w: 1920, h: 1080, label: "desktop" },
+        { w: 375, h: 812, label: "mobile" },
+      ])
+      .describe("Viewport sizes to test"),
+    max_exclusion_attempts: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .default(10)
+      .describe("Max binary search attempts per module"),
+  })
+  .strict();
+
+export type AuditWooPagesInput = z.infer<typeof AuditWooPagesSchema>;
+
 export const BuildExclusionUrlSchema = z
   .object({
     page_url: z.string().url().describe("Page URL to add exclusion params to"),
@@ -159,6 +194,18 @@ export const CapturePageSchema = z
   .strict();
 
 export type CapturePageInput = z.infer<typeof CapturePageSchema>;
+
+export const ClearScreenshotsSchema = z
+  .object({
+    site_url: z
+      .string()
+      .url()
+      .optional()
+      .describe("If provided, only delete screenshots for this site. Otherwise delete all screenshots."),
+  })
+  .strict();
+
+export type ClearScreenshotsInput = z.infer<typeof ClearScreenshotsSchema>;
 
 export const CompareScreenshotsSchema = z
   .object({

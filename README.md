@@ -116,6 +116,13 @@ Always follow this order:
 6. **`hb_audit_site`** — Full automated binary search across all modules.
    ONLY use this when manual investigation with the above tools isn't enough.
 
+7. **`hb_audit_woo_pages`** — For WooCommerce sites: auto-discovers shop, product,
+   and category pages and runs a full audit on them. Use when hb_check_site reports
+   WooCommerce is active.
+
+8. **`hb_clear_screenshots`** — Delete saved screenshots when done investigating.
+   Pass a site_url to delete only that site's screenshots, or omit to delete all.
+
 ## Key Concepts
 
 - Hummingbird has 3 optimization modules: **Delay JS** (defers script execution
@@ -147,7 +154,7 @@ Always follow this order:
 
 ## MCP Tools Reference
 
-All 10 tools are prefixed with `hb_`.
+All 12 tools are prefixed with `hb_`.
 
 ### hb_check_site
 
@@ -214,6 +221,18 @@ Full automated audit with binary search. Tests each module independently, then f
 | `max_exclusion_attempts` | integer | No | 10 | Binary search limit (1-50) |
 | `test_pages` | string[] | No | [homepage] | Page URLs to test |
 
+### hb_audit_woo_pages
+
+Auto-discover and audit WooCommerce pages (shop, product, category, cart, checkout). Queries the site's REST API to find WooCommerce page URLs, then runs a full audit on those pages.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `site_url` | string (URL) | Yes | - | WordPress/WooCommerce site URL |
+| `hb_key` | string | Yes | - | API key |
+| `diff_threshold` | number | No | 10 | Max visual diff % |
+| `viewports` | object[] | No | desktop + mobile | `[{w, h, label}]` |
+| `max_exclusion_attempts` | integer | No | 10 | Binary search limit (1-50) |
+
 ### hb_build_exclusion_url
 
 Generate a shareable URL with exclusion query params for browser testing.
@@ -230,7 +249,7 @@ Generate a shareable URL with exclusion query params for browser testing.
 
 ### hb_capture_page
 
-Take a full-page screenshot. Auto-scrolls, triggers Delay JS via mouse simulation, dismisses popups.
+Take a full-page screenshot. Auto-scrolls, triggers Delay JS via mouse simulation, dismisses popups. Screenshots are saved in the project's `screenshots/` directory, organized by site URL.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -249,6 +268,14 @@ Pixel-by-pixel comparison of two images with diff heatmap generation.
 | `test_path` | string | Yes | Path to test screenshot |
 | `diff_output_path` | string | No | Path to save diff image |
 
+### hb_clear_screenshots
+
+Delete saved screenshot files from previous tool runs. Screenshots are stored in the project's `screenshots/` directory, organized by site URL.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `site_url` | string (URL) | No | If provided, only delete screenshots for this site. Otherwise delete all. |
+
 ---
 
 ## Programmatic API
@@ -264,9 +291,11 @@ import {
   listStyles,
   testExclusion,
   auditSite,
+  auditWooPages,
   buildExclusionUrl,
   capturePage,
   compareScreenshots,
+  clearScreenshots,
 } from "hb-optimizer-mcp/functions";
 
 // One-call health check
@@ -298,9 +327,11 @@ listScripts(siteUrl: string, apiKey: string): Promise<HBScriptsResponse>
 listStyles(siteUrl: string, apiKey: string): Promise<HBStylesResponse>
 testExclusion(pageUrl: string, apiKey: string, exclusions: ExclusionSet, options?: TestOptions): Promise<TestExclusionResult>
 auditSite(siteUrl: string, apiKey: string, options?: AuditOptions): Promise<AuditReport>
+auditWooPages(siteUrl: string, apiKey: string, options?: AuditOptions): Promise<AuditWooPagesResult>
 buildExclusionUrl(pageUrl: string, exclusions?: ExclusionSet, disableModules?: DisableFlags): string
 capturePage(url: string, viewport?: ViewportConfig, outputPath?: string): Promise<CaptureResult>
 compareScreenshots(baselinePath: string, testPath: string, diffOutputPath?: string): Promise<DiffResult>
+clearScreenshots(siteUrl?: string): Promise<ClearScreenshotsResult>
 ```
 
 ---
@@ -319,6 +350,8 @@ mcp-server/
 │   ├── declarations.d.ts     # Type declarations for untyped deps
 │   ├── schemas/
 │   │   └── tool-schemas.ts   # Zod input validation schemas
+│   ├── utils/
+│   │   └── url-builder.ts    # URL encoding helpers
 │   └── tools/
 │       ├── hb-client.ts      # WordPress REST API client
 │       ├── screenshot.ts     # Playwright browser automation
@@ -326,8 +359,11 @@ mcp-server/
 │       ├── diagnose.ts       # Single-page diagnostics
 │       ├── test-exclusion.ts # Exclusion pattern testing
 │       ├── audit.ts          # 4-phase audit with binary search
+│       ├── audit-woo.ts      # WooCommerce page auto-discovery + audit
 │       ├── check-site.ts     # Combined health check
+│       ├── clear-screenshots.ts # Screenshot cleanup
 │       └── build-exclusion-url.ts
+├── screenshots/              # Screenshot output (gitignored)
 ├── dist/                     # Compiled output (gitignored)
 ├── tsconfig.json
 └── package.json

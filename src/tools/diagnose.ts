@@ -49,6 +49,7 @@ export async function diagnosePage(
         delayed_scripts: [] as Array<{ src: string; id: string | null }>,
         critical_css_active: false,
         critical_css_id: null as string | null,
+        critical_css_method: null as string | null,
         minified_assets: 0,
         visible_text_length: document.body?.innerText?.trim().length || 0,
         body_html_length: document.body?.innerHTML?.trim().length || 0,
@@ -62,12 +63,80 @@ export async function diagnosePage(
         });
       });
 
-      const criticalStyle =
-        document.querySelector('style[id*="wphb-critical"]') ||
-        document.querySelector('style[id*="critical-css"]');
-      if (criticalStyle) {
+      // Detect Critical CSS via multiple strategies.
+      const criticalSelectors = [
+        'style[id*="wphb-critical"]',
+        'style[id*="critical-css"]',
+        'style[id*="criticalcss"]',
+        'style[data-source*="critical"]',
+        'style[data-hb-critical]',
+      ];
+
+      let criticalMatch: Element | null = null;
+      let criticalMethod = "";
+
+      for (const sel of criticalSelectors) {
+        const el = document.querySelector(sel);
+        if (el) {
+          criticalMatch = el;
+          criticalMethod = `selector:${sel}`;
+          break;
+        }
+      }
+
+      // Check for <link rel="preload" as="style"> — a strong indicator that
+      // Critical CSS is active (original stylesheets get preloaded while
+      // critical CSS is inlined).
+      if (!criticalMatch) {
+        const preloadLinks = document.querySelectorAll('link[rel="preload"][as="style"]');
+        if (preloadLinks.length > 0) {
+          criticalMethod = `preload-links:${preloadLinks.length}`;
+          result.critical_css_active = true;
+          result.critical_css_id = null;
+          result.critical_css_method = criticalMethod;
+        }
+      }
+
+      // Check for inline <style> elements whose content contains critical CSS markers.
+      if (!criticalMatch && !result.critical_css_active) {
+        const allStyles = document.querySelectorAll("style");
+        for (const style of allStyles) {
+          const text = style.textContent || "";
+          if (
+            text.includes("/* Critical CSS */") ||
+            text.includes("/* WPHB Critical") ||
+            text.includes("wphb-critical")
+          ) {
+            criticalMatch = style;
+            criticalMethod = "inline-marker";
+            break;
+          }
+        }
+      }
+
+      // Check HTML comments for critical CSS markers.
+      if (!criticalMatch && !result.critical_css_active) {
+        const walker = document.createTreeWalker(
+          document.head || document,
+          NodeFilter.SHOW_COMMENT,
+        );
+        let comment;
+        while ((comment = walker.nextNode())) {
+          const text = (comment as Comment).textContent || "";
+          if (text.toLowerCase().includes("critical css") || text.toLowerCase().includes("wphb critical")) {
+            criticalMethod = "html-comment";
+            result.critical_css_active = true;
+            result.critical_css_id = null;
+            result.critical_css_method = criticalMethod;
+            break;
+          }
+        }
+      }
+
+      if (criticalMatch) {
         result.critical_css_active = true;
-        result.critical_css_id = criticalStyle.id;
+        result.critical_css_id = (criticalMatch as HTMLElement).id || null;
+        result.critical_css_method = criticalMethod;
       }
 
       result.minified_assets = document.querySelectorAll("[data-wphb-type]").length;
@@ -133,7 +202,9 @@ export async function diagnosePage(
       );
     }
     if (preInteraction.critical_css_active) {
-      issues.push("Hummingbird Critical CSS is active");
+      issues.push(
+        `Hummingbird Critical CSS is active (detected via: ${preInteraction.critical_css_method || "unknown"})`,
+      );
     }
     if (popups > 0) {
       issues.push(`${popups} overlay popup(s) detected that may obscure content`);
@@ -155,6 +226,7 @@ export async function diagnosePage(
       scripts_still_delayed_after_interaction: postInteraction.remaining_delayed,
       critical_css_active: preInteraction.critical_css_active,
       critical_css_id: preInteraction.critical_css_id,
+      critical_css_method: preInteraction.critical_css_method,
       minified_assets_count: preInteraction.minified_assets,
       visible_text_length: preInteraction.visible_text_length,
       popups_detected: popups,
